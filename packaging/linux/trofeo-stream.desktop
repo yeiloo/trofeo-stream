@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Trofeo Stream
+Comment=Stream a desktop region or virtual display to the Trofeo Vision over USB
+Exec=trofeo-stream-gui
+Icon=trofeo-stream
+Categories=Utility;
+Terminal=false

@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trofeo-stream"
+dynamic = ["version"]
+description = "USB desktop streaming for the Trofeo Vision 9.16-inch display"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "pillow>=10.1",
+    "pyusb>=1.2.1",
+    # USB protocol: the trofeo-display host library (not on PyPI; install the wheel from the firmware release,
+    # or `pip install -e ../trofeo-display/host` while developing).
+    "trofeo-display>=1.0",
+    "libusb-package>=1.0.26; platform_system != 'Linux'",
+    "mss>=10.2,<11; platform_system != 'Darwin'",
+]
+
+[project.optional-dependencies]
+gui = ["PySide6-Essentials>=6.7"]
+build = ["pyinstaller>=6.10", "build", "setuptools>=77"]
+
+[project.scripts]
+trofeo-stream = "trofeo_stream.cli:main"
+
+[project.gui-scripts]
+trofeo-stream-gui = "trofeo_stream.gui:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "trofeo_stream.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["trofeo_stream*"]
+
+[tool.setuptools.package-data]
+trofeo_stream = ["native/*.m", "native/*.cpp", "native/trofeo-macos", "native/trofeo-win.exe"]

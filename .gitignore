@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+trofeo_stream/native/trofeo-macos
+trofeo_stream/native/trofeo-win.exe
+macos/.build/
+*.spec.bak
