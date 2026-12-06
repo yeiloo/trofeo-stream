@@ -257,6 +257,75 @@ except ImportError:
 
 @unittest.skipIf(PySide6 is None, "PySide6 is not installed")
 class GuiSmokeTests(unittest.TestCase):
+    def test_portrait_picker_click_move_and_resize(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtGui import QImage
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from trofeo_stream.gui.picker import RegionPicker
+
+        app = QApplication.instance() or QApplication([])
+        geometry = app.primaryScreen().geometry()
+        bounds = Rect(-1200, 60, round(geometry.width() * 1.5), round(geometry.height() * 1.5))
+        monitor = Monitor(app.primaryScreen().name(), "Test display", bounds)
+        initial = Rect(bounds.x + 150, bounds.y + 150, 30, 270)
+        picker = RegionPicker(QImage(1, 1, QImage.Format.Format_RGB32), monitor, 462 / 1920, initial)
+        selected = []
+        picker.selected.connect(selected.append)
+        picker.show()
+        app.processEvents()
+        left = Qt.MouseButton.LeftButton
+        bare = Qt.KeyboardModifier.NoModifier
+
+        QTest.mouseClick(picker, left, bare, QPoint(20, 20))
+        self.assertEqual(picker._to_desktop(picker.glass), initial)
+
+        # The narrow centre is still a move target. A physical width of 30 survives moving at 150%.
+        QTest.mousePress(picker, left, bare, QPoint(110, 190))
+        QTest.mouseMove(picker, QPoint(130, 200))
+        self.assertEqual(picker._to_desktop(picker.glass), Rect(initial.x + 30, initial.y + 15, 30, 270))
+        QTest.mouseRelease(picker, left, bare, QPoint(140, 210))
+        self.assertEqual(picker._to_desktop(picker.glass), Rect(initial.x + 45, initial.y + 30, 30, 270))
+
+        # Grab the edge outside the glass and drag left. Preserve the offset and the other three edges.
+        QTest.mousePress(picker, left, bare, QPoint(155, 210))
+        QTest.mouseRelease(picker, left, bare, QPoint(147, 210))
+        QTest.keyClick(picker, Qt.Key.Key_Return)
+        self.assertEqual(selected, [Rect(initial.x + 45, initial.y + 30, 18, 270)])
+        self.assertEqual(resolve_region(FakeSource(), [monitor], selected[0], None), monitor)
+        app.processEvents()
+
+    def test_portrait_picker_locks_ratio_at_screen_edge(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtGui import QImage
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from trofeo_stream.gui.picker import RegionPicker
+
+        app = QApplication.instance() or QApplication([])
+        screen = app.primaryScreen()
+        bounds = Rect(0, 0, screen.geometry().width(), screen.geometry().height())
+        monitor = Monitor(screen.name(), "Test display", bounds)
+        aspect = 462 / 1920
+        picker = RegionPicker(QImage(1, 1, QImage.Format.Format_RGB32), monitor, aspect, Rect(0, 0, 0, 200))
+        picker.show()
+        app.processEvents()
+        left = Qt.MouseButton.LeftButton
+        shift = Qt.KeyboardModifier.ShiftModifier
+        anchor = QPoint(bounds.width - 20, 30)
+        QTest.mousePress(picker, left, shift, anchor)
+        QTest.mouseRelease(picker, left, shift, QPoint(bounds.width - 1, 230))
+        self.assertEqual(picker.glass.topLeft(), anchor.toPointF())
+        self.assertEqual(picker.glass.right(), bounds.width)
+        self.assertAlmostEqual(picker.glass.width() / picker.glass.height(), aspect)
+        self.assertTrue(bounds.contains(picker._to_desktop(picker.glass)))
+        picker.close()
+        app.processEvents()
+
     def test_window_builds_offscreen(self):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from unittest.mock import patch
@@ -279,6 +348,8 @@ class GuiSmokeTests(unittest.TestCase):
             main._sync_mode()
             main._set_region(Rect(1, 2, 300, 72))
             self.assertEqual([box.value() for box in main.coords], [1, 2, 300, 72])
+            main._set_region(Rect(8, 9, 0, 72))
+            self.assertEqual(main.region, Rect(1, 2, 300, 72))
             self.assertIn("300×72", main.status.text())
             main.rotation.set_value(90)
             main._settings_changed()

@@ -952,6 +952,8 @@ class MainWindow(QMainWindow):
         return next((m for m in self.monitors if m.key == key), None)
 
     def _set_region(self, region: Rect) -> None:
+        if region.width < 1 or region.height < 1:
+            return
         self.region = region
         for box, value in zip(self.coords, (region.x, region.y, region.width, region.height)):
             box.blockSignals(True)

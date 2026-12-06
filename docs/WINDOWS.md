@@ -22,7 +22,7 @@ cd trofeo-stream
 py -3 -m venv .venv
 .venv\Scripts\activate
 rem 主机库：固件发布包里的 wheel，或相邻 trofeo-display 仓库的 host 目录
-python -m pip install trofeo_display-1.0.0-py3-none-any.whl
+python -m pip install trofeo_display-1.2.0-py3-none-any.whl
 python -m pip install -e ".[gui,build]"
 cl /nologo /O2 /EHsc /std:c++17 trofeo_stream\native\windows.cpp /link d3d11.lib dxgi.lib /OUT:trofeo_stream\native\trofeo-win.exe
 python -m unittest discover -s tests -v

@@ -3,7 +3,7 @@
 The glass starts on the previous region (or centred with the panel's ratio). Drag it to move it, a corner to
 scale it keeping the ratio, an edge to change one side, or drag on the empty desktop to draw a new one. Arrow keys
 nudge (Shift: 10 px). Enter or a double-click confirms, Esc or a right-click cancels. The action bar sits under
-the glass, right-aligned, and moves above or inside it near the bottom of the screen.
+the glass, right-aligned, and moves above or alongside it when space is limited.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QScreen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ..desktop import Monitor
 from ..video import Rect
@@ -20,7 +20,6 @@ from . import theme
 
 RADIUS = 12
 GRAB_OUT, GRAB_IN, CORNER = 22, 12, 36   # edge reach outside / inside the glass, corner square
-MINIMUM = (64, 32)
 
 BAR_STYLE = f"""
 QFrame#GlassBar {{ background: rgba(28, 34, 42, 215); border: 1px solid rgba(255, 255, 255, 70);
@@ -72,6 +71,7 @@ class RegionPicker(QWidget):
         self.setGeometry(screen.geometry())
         b = monitor.bounds
         self.sx, self.sy = b.width / max(1, self.width()), b.height / max(1, self.height())
+        self.min_width, self.min_height = 1 / self.sx, 1 / self.sy  # one desktop pixel
         # The panel's ratio in widget units, so the result is exact on the desktop.
         self.aspect = aspect * self.sy / self.sx
         self.glass = self._initial(initial)
@@ -81,8 +81,7 @@ class RegionPicker(QWidget):
     # ------------------------------------------------------------ geometry
     def _initial(self, region: Rect | None) -> QRectF:
         b = self.monitor.bounds
-        if region is not None and b.x <= region.x and b.y <= region.y and \
-                region.x + region.width <= b.x + b.width and region.y + region.height <= b.y + b.height:
+        if region is not None and b.contains(region):
             return QRectF((region.x - b.x) / self.sx, (region.y - b.y) / self.sy,
                           region.width / self.sx, region.height / self.sy)
         width = min(self.width() * 0.6, self.height() * 0.6 * self.aspect)
@@ -91,14 +90,16 @@ class RegionPicker(QWidget):
 
     def _to_desktop(self, rect: QRectF) -> Rect:
         b = self.monitor.bounds
-        left, top = math.floor(rect.left() * self.sx), math.floor(rect.top() * self.sy)
-        right, bottom = min(b.width, math.ceil(rect.right() * self.sx)), min(b.height, math.ceil(rect.bottom() * self.sy))
-        return Rect(b.x + max(0, left), b.y + max(0, top), right - max(0, left), bottom - max(0, top))
+        width = min(b.width, max(1, round(rect.width() * self.sx)))
+        height = min(b.height, max(1, round(rect.height() * self.sy)))
+        left = min(max(0, round(rect.left() * self.sx)), b.width - width)
+        top = min(max(0, round(rect.top() * self.sy)), b.height - height)
+        return Rect(b.x + left, b.y + top, width, height)
 
     def _clamped(self, rect: QRectF) -> QRectF:
         r = QRectF(rect)
-        r.setWidth(min(max(r.width(), MINIMUM[0]), self.width()))
-        r.setHeight(min(max(r.height(), MINIMUM[1]), self.height()))
+        r.setWidth(min(r.width(), self.width()))
+        r.setHeight(min(r.height(), self.height()))
         r.moveLeft(min(max(r.left(), 0), self.width() - r.width()))
         r.moveTop(min(max(r.top(), 0), self.height() - r.height()))
         return r
@@ -107,12 +108,16 @@ class RegionPicker(QWidget):
         g = self.glass
         if not g.adjusted(-GRAB_OUT, -GRAB_OUT, GRAB_OUT, GRAB_OUT).contains(p):
             return None
-        near_x = p.x() < g.left() + CORNER or p.x() > g.right() - CORNER
-        near_y = p.y() < g.top() + CORNER or p.y() > g.bottom() - CORNER
-        left = p.x() < g.left() + (CORNER if near_y else GRAB_IN)
-        right = p.x() > g.right() - (CORNER if near_y else GRAB_IN)
-        top = p.y() < g.top() + (CORNER if near_x else GRAB_IN)
-        bottom = p.y() > g.bottom() - (CORNER if near_x else GRAB_IN)
+        # Leave a move area and separate left/right and top/bottom handles even on a narrow selection.
+        corner_x, corner_y = min(CORNER, g.width() / 4), min(CORNER, g.height() / 4)
+        near_x = min(p.x() - g.left(), g.right() - p.x()) <= corner_x
+        near_y = min(p.y() - g.top(), g.bottom() - p.y()) <= corner_y
+        grab_x = corner_x if near_y else min(GRAB_IN, corner_x)
+        grab_y = corner_y if near_x else min(GRAB_IN, corner_y)
+        left = p.x() <= g.left() + grab_x
+        right = p.x() >= g.right() - grab_x
+        top = p.y() <= g.top() + grab_y
+        bottom = p.y() >= g.bottom() - grab_y
         if left or right or top or bottom:
             return ("edge", left, right, top, bottom)
         return ("move",)
@@ -129,15 +134,19 @@ class RegionPicker(QWidget):
                 Qt.CursorShape.SizeBDiagCursor
         return Qt.CursorShape.SizeHorCursor if left or right else Qt.CursorShape.SizeVerCursor
 
-    def _scaled(self, p: QPointF, left: bool, top: bool) -> QRectF:
+    def _scaled(self, dx: float, dy: float, left: bool, top: bool) -> QRectF:
         """Corner drag: the opposite corner stays put and the ratio is kept."""
         s = self.start_rect
         ratio = s.width() / s.height()
         ax, ay = (s.right() if left else s.left()), (s.bottom() if top else s.top())
         room_x = ax if left else self.width() - ax
         room_y = ay if top else self.height() - ay
-        width = max(abs(p.x() - ax), abs(p.y() - ay) * ratio)
-        width = max(min(width, room_x, room_y * ratio), MINIMUM[0], MINIMUM[1] * ratio)
+        # Project the movement onto the resize diagonal, keeping the initial grab offset.
+        along_x = -dx if left else dx
+        along_y = -dy if top else dy
+        width = s.width() + ratio * (along_x * ratio + along_y) / (1 + ratio * ratio)
+        minimum = max(self.min_width, self.min_height * ratio)
+        width = min(max(width, minimum), room_x, room_y * ratio)
         height = width / ratio
         return QRectF(ax - width if left else ax, ay - height if top else ay, width, height)
 
@@ -145,14 +154,29 @@ class RegionPicker(QWidget):
         s = self.start_rect
         x0, x1, y0, y1 = s.left(), s.right(), s.top(), s.bottom()
         if left:
-            x0 = min(max(x0 + dx, 0), x1 - MINIMUM[0])
+            x0 = min(max(x0 + dx, 0), x1 - self.min_width)
         if right:
-            x1 = max(min(x1 + dx, self.width()), x0 + MINIMUM[0])
+            x1 = max(min(x1 + dx, self.width()), x0 + self.min_width)
         if top:
-            y0 = min(max(y0 + dy, 0), y1 - MINIMUM[1])
+            y0 = min(max(y0 + dy, 0), y1 - self.min_height)
         if bottom:
-            y1 = max(min(y1 + dy, self.height()), y0 + MINIMUM[1])
+            y1 = max(min(y1 + dy, self.height()), y0 + self.min_height)
         return QRectF(x0, y0, x1 - x0, y1 - y0)
+
+    def _drawn(self, dx: float, dy: float, keep_aspect: bool) -> QRectF:
+        ax, ay = self.press.x(), self.press.y()
+        to_right = dx > 0 or (dx == 0 and ax <= self.width() / 2)
+        to_bottom = dy > 0 or (dy == 0 and ay <= self.height() / 2)
+        room_x = self.width() - ax if to_right else ax
+        room_y = self.height() - ay if to_bottom else ay
+        if keep_aspect:
+            # Fit both sides together so hitting one screen edge preserves the panel ratio and anchor.
+            width = min(max(abs(dx), abs(dy) * self.aspect), room_x, room_y * self.aspect)
+            height = width / self.aspect
+        else:
+            width = min(max(abs(dx), self.min_width), room_x)
+            height = min(max(abs(dy), self.min_height), room_y)
+        return QRectF(ax if to_right else ax - width, ay if to_bottom else ay - height, width, height)
 
     # ------------------------------------------------------------- the bar
     def _build_bar(self) -> None:
@@ -180,15 +204,20 @@ class RegionPicker(QWidget):
 
     def _place_bar(self) -> None:
         self.bar.adjustSize()
-        g, size, gap = self.glass, self.bar.size(), 18
+        g, size, gap = self.glass, self.bar.size(), GRAB_OUT + 2
+        max_x, max_y = self.width() - size.width(), self.height() - size.height()
         x, y = g.right() - size.width(), g.bottom() + gap
-        if y + size.height() > self.height():
+        if y > max_y:
             y = g.top() - gap - size.height()
-            if y < 0:  # inside, along the bottom edge
-                y = min(g.bottom(), self.height()) - gap - size.height()
-                x = min(g.right(), self.width()) - gap - size.width()
-        x = min(max(x, 12), self.width() - 12 - size.width())
-        self.bar.move(round(x), round(y))
+            if y < 0:
+                y = g.bottom() - size.height()
+                if g.right() + gap <= max_x:
+                    x = g.right() + gap
+                elif g.left() - gap >= size.width():
+                    x = g.left() - gap - size.width()
+                else:
+                    y -= gap  # the frame leaves no room outside it
+        self.bar.move(round(max(0, min(x, max_x))), round(max(0, min(y, max_y))))
 
     def _apply(self, rect: QRectF) -> None:
         self.glass = self._clamped(rect)
@@ -222,7 +251,6 @@ class RegionPicker(QWidget):
         self.zone = self._zone(p)
         if self.zone is None:  # on the desktop: draw a new glass from here
             self.zone = ("draw",)
-            self.glass = QRectF(p, p)
         self.press, self.start_rect = p, QRectF(self.glass)
         if self.zone[0] == "move":
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
@@ -236,24 +264,30 @@ class RegionPicker(QWidget):
         if self.zone is None:
             self.setCursor(self._cursor(self._zone(p)))
             return
+        self._drag(p, event.modifiers())
+
+    def _drag(self, p: QPointF, modifiers: Qt.KeyboardModifier) -> None:
         dx, dy = p.x() - self.press.x(), p.y() - self.press.y()
         kind = self.zone[0]
         if kind == "move":
             self._apply(self.start_rect.translated(dx, dy))
-        elif kind == "draw":
-            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:  # Shift keeps the panel's ratio
-                width = max(abs(dx), abs(dy) * self.aspect)
-                dx, dy = math.copysign(width, dx or 1), math.copysign(width / self.aspect, dy or 1)
-            self._apply(QRectF(self.press, QPointF(self.press.x() + dx, self.press.y() + dy)).normalized())
+        elif kind in ("draw", "drawing"):
+            if kind == "draw" and abs(dx) + abs(dy) < QApplication.startDragDistance():
+                return
+            self.zone = ("drawing",)
+            rect = self._drawn(dx, dy, bool(modifiers & Qt.KeyboardModifier.ShiftModifier))
+            self._apply(self.start_rect if rect.isEmpty() else rect)
         else:
             _, left, right, top, bottom = self.zone
             if (left or right) and (top or bottom):
-                self._apply(self._scaled(p, left, top))
+                self._apply(self._scaled(dx, dy, left, top))
             else:
                 self._apply(self._stretched(dx, dy, left, right, top, bottom))
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
+            if self.zone is not None:
+                self._drag(event.position(), event.modifiers())
             self.zone = None
             self.setCursor(self._cursor(self._zone(event.position())))
 
@@ -292,8 +326,10 @@ class RegionPicker(QWidget):
         full = QRectF(self.rect())
         p.drawImage(full, self.shot)
         g = self.glass
+        radius = min(RADIUS, g.width() / 2, g.height() / 2)
+        inset = min(0.75, radius / 2)
         sheet = QPainterPath()
-        sheet.addRoundedRect(g, RADIUS, RADIUS)
+        sheet.addRoundedRect(g, radius, radius)
         # A light veil outside the glass, so what will be streamed stands out without hiding the rest.
         outside = QPainterPath()
         outside.addRect(full)
@@ -305,9 +341,9 @@ class RegionPicker(QWidget):
         p.fillPath(sheet, shine)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(QColor(0, 0, 0, 70), 1))
-        p.drawRoundedRect(g.adjusted(-1, -1, 1, 1), RADIUS + 1, RADIUS + 1)
+        p.drawRoundedRect(g.adjusted(-1, -1, 1, 1), radius + 1, radius + 1)
         p.setPen(QPen(QColor(255, 255, 255, 190), 1.5))
-        p.drawRoundedRect(g.adjusted(0.75, 0.75, -0.75, -0.75), RADIUS, RADIUS)
+        p.drawRoundedRect(g.adjusted(inset, inset, -inset, -inset), radius, radius)
         self._grips(p, g)
 
     @staticmethod
@@ -323,11 +359,12 @@ class RegionPicker(QWidget):
             for x in (g.left() - offset, g.right() + offset):
                 path.moveTo(x, g.center().y() - bar / 2)
                 path.lineTo(x, g.center().y() + bar / 2)
-        arc, run = RADIUS + offset, 10
+        radius = min(RADIUS, g.width() / 4, g.height() / 4)
+        arc, run = radius + offset, min(10, radius)
         # (arc's bounding box corner, start angle); Qt angles run counter-clockwise from 3 o'clock, y down.
-        for cx, cy, start in ((g.left() + RADIUS, g.top() + RADIUS, 90), (g.right() - RADIUS, g.top() + RADIUS, 0),
-                              (g.right() - RADIUS, g.bottom() - RADIUS, 270),
-                              (g.left() + RADIUS, g.bottom() - RADIUS, 180)):
+        for cx, cy, start in ((g.left() + radius, g.top() + radius, 90), (g.right() - radius, g.top() + radius, 0),
+                              (g.right() - radius, g.bottom() - radius, 270),
+                              (g.left() + radius, g.bottom() - radius, 180)):
             box = QRectF(cx - arc, cy - arc, arc * 2, arc * 2)
             a0 = math.radians(start)
             first = QPointF(cx + arc * math.cos(a0), cy - arc * math.sin(a0))
