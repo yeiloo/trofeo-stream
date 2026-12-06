@@ -1,6 +1,6 @@
-<p align="center">
-  <img src="docs/images/hero.png" alt="Trofeo Stream：把桌面推到 Trofeo Vision 长条副屏" width="100%">
-</p>
+<h1 align="center">Trofeo Stream</h1>
+
+<p align="center">把电脑桌面推到 Thermalright Trofeo Vision 长条副屏 · macOS 与 Windows</p>
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b>
@@ -13,7 +13,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-31435E" alt="License"></a>
 </p>
 
-# Trofeo Stream
+<p align="center">
+  <img src="docs/images/hero.png" alt="开放固件为应用提供的能力：硬件 JPEG 48 FPS、48/55/60 Hz、PWM 背光、USB 热插拔" width="100%">
+</p>
 
 只需一根 USB 线，就能把电脑的扩展桌面或屏幕上任意框选的区域，实时推到 Thermalright Trofeo Vision 9.16″ 长条副屏上。画面在电脑端压缩为 JPEG，交由副屏芯片硬件解码，整屏约 48 FPS。
 

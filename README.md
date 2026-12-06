@@ -1,6 +1,6 @@
-<p align="center">
-  <img src="docs/images/hero.png" alt="Trofeo Stream: your desktop on the Trofeo Vision bar display" width="100%">
-</p>
+<h1 align="center">Trofeo Stream</h1>
+
+<p align="center">Your desktop on the Thermalright Trofeo Vision bar display · macOS and Windows</p>
 
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
@@ -13,7 +13,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-31435E" alt="License"></a>
 </p>
 
-# Trofeo Stream
+<p align="center">
+  <img src="docs/images/hero.png" alt="What the open firmware gives the app: hardware JPEG at 48 FPS, 48/55/60 Hz, PWM backlight, USB hot plug" width="100%">
+</p>
 
 Stream an extended desktop or any region you select on screen live to the Thermalright Trofeo Vision 9.16″ bar display over a single USB cable. Your computer compresses each frame to JPEG and the display's own chip decodes it in hardware, at about 48 FPS full-screen.
 

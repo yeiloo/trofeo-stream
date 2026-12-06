@@ -34,6 +34,8 @@ mkdir -p "$DIST"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/TrofeoStream"
+# Drop debug symbols: they carry absolute build paths (user name, folders).
+strip -S -x "$APP/Contents/MacOS/TrofeoStream"
 cp "$WORK/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" Resources/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
