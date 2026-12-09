@@ -20,7 +20,7 @@
 只需一根 USB 线，就能把电脑的扩展桌面或屏幕上任意框选的区域，实时推到 Thermalright Trofeo Vision 9.16″ 长条副屏上。画面在电脑端压缩为 JPEG，交由副屏芯片硬件解码，整屏约 48 FPS。
 
 > [!IMPORTANT]
-> 使用前请先为副屏刷入 [Trofeo Display 开放固件](https://github.com/yeiloo/trofeo-display) 1.0 或更高版本（推荐 1.2）。原厂固件（USB ID `0416:5408`）不支持推流；应用检测到原厂固件时会给出提示和刷机指南链接。
+> 使用前请先为副屏刷入 [Trofeo Display 开放固件](https://github.com/yeiloo/trofeo-display) 1.0 或更高版本（推荐 1.2）。Trofeo Stream 只支持开放固件。TRCC 和其他第三方监控软件用的是原厂固件（USB ID `0416:5408`）和原厂协议，Trofeo Stream 不支持；应用检测到原厂固件时会给出提示和刷机指南链接。两者的区别见[固件和上位机](https://github.com/yeiloo/trofeo-display/blob/main/README.zh-CN.md#固件和上位机的区别)。
 
 ## 两种用法
 

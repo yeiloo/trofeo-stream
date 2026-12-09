@@ -20,7 +20,7 @@
 Stream an extended desktop or any region you select on screen live to the Thermalright Trofeo Vision 9.16″ bar display over a single USB cable. Your computer compresses each frame to JPEG and the display's own chip decodes it in hardware, at about 48 FPS full-screen.
 
 > [!IMPORTANT]
-> The display requires [Trofeo Display open firmware](https://github.com/yeiloo/trofeo-display) 1.0 or later (1.2 recommended). The stock firmware (USB ID `0416:5408`) does not support streaming; if detected, the app notifies you and links to the flashing guide.
+> The display requires [Trofeo Display open firmware](https://github.com/yeiloo/trofeo-display) 1.0 or later (1.2 recommended). Trofeo Stream works only with the open firmware, not with the stock firmware (USB ID `0416:5408`) that TRCC and other stock-protocol apps use; if it detects stock firmware, the app notifies you and links to the flashing guide. See [Firmware vs. host software](https://github.com/yeiloo/trofeo-display#firmware-vs-host-software) for the difference.
 
 ## Two ways to use it
 
